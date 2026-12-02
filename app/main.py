@@ -1,38 +1,36 @@
-from .db import crud
-from .db.db import SessionLocal
-from .db.models import Book, Category  # noqa: F401 — регистрирует модели
+"""Точка входа FastAPI.
+
+Запуск из корня проекта:
+    uvicorn app.main:app --reload
+"""
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from .api import books, categories
+from .db.db import get_db
+
+app = FastAPI(
+    title="Books API",
+    description=(
+        "API для управления категориями и книгами. "
+        "Данные хранятся в PostgreSQL; операции с БД выполняются через SQLAlchemy."
+    ),
+    version="1.0.0",
+)
+
+app.include_router(categories.router)
+app.include_router(books.router)
 
 
-def main() -> None:
-    with SessionLocal() as session:
-        categories = crud.get_categories(session)
-
-        print("=" * 60)
-        print("КАТЕГОРИИ")
-        print("=" * 60)
-        if not categories:
-            print("Категорий пока нет. Сначала выполните: python -m app.init_db")
-        else:
-            for category in categories:
-                print(f"{category.id}. {category.title}")
-
-        print("\n" + "=" * 60)
-        print("КНИГИ")
-        print("=" * 60)
-        books = crud.get_books(session)
-        if not books:
-            print("Книг пока нет. Сначала выполните: python -m app.init_db")
-        else:
-            for book in books:
-                category_title = book.category.title if book.category else "Без категории"
-                print(f"\nID: {book.id}")
-                print(f"Название: {book.title}")
-                print(f"Описание: {book.description or 'не указано'}")
-                print(f"Цена: {book.price} руб.")
-                print(f"URL: {book.url or 'не указан'}")
-                print(f"Категория: {category_title}")
-
-
-if __name__ == "__main__":
-    main()
-
+@app.get("/health", tags=["Health"], summary="Проверить доступность API и БД")
+def health_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="API запущен, но база данных недоступна",
+        ) from exc
+    return {"status": "ok", "database": "connected"}

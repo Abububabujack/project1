@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from .models import Book, Category
 
 
+# ------------------------------ CATEGORIES ------------------------------
 
 def create_category(session: Session, title: str) -> Category:
     category = Category(title=title.strip())
@@ -31,15 +32,13 @@ def get_categories(session: Session) -> list[Category]:
 
 
 def update_category(
-    session: Session, category_id: int, title: str | None = None
+    session: Session, category_id: int, title: str
 ) -> Category | None:
     category = get_category(session, category_id)
     if category is None:
         return None
 
-    if title is not None:
-        category.title = title.strip()
-
+    category.title = title.strip()
     session.commit()
     session.refresh(category)
     return category
@@ -50,11 +49,13 @@ def delete_category(session: Session, category_id: int) -> bool:
     if category is None:
         return False
 
+    # Связанные книги также удаляются согласно каскаду в модели Category.
     session.delete(category)
     session.commit()
     return True
 
 
+# -------------------------------- BOOKS ---------------------------------
 
 def create_book(
     session: Session,
@@ -90,44 +91,35 @@ def get_book_by_title(
     return session.scalar(statement)
 
 
-def get_books(session: Session) -> list[Book]:
+def get_books(
+    session: Session, category_id: int | None = None
+) -> list[Book]:
     statement = select(Book).order_by(Book.id)
+    if category_id is not None:
+        statement = statement.where(Book.category_id == category_id)
     return list(session.scalars(statement).all())
 
 
 def get_books_by_category(session: Session, category_id: int) -> list[Book]:
-    statement = (
-        select(Book)
-        .where(Book.category_id == category_id)
-        .order_by(Book.id)
-    )
-    return list(session.scalars(statement).all())
+    return get_books(session, category_id=category_id)
 
 
-def update_book(
-    session: Session,
-    book_id: int,
-    *,
-    title: str | None = None,
-    description: str | None = None,
-    price: Decimal | int | float | str | None = None,
-    url: str | None = None,
-    category_id: int | None = None,
-) -> Book | None:
+def update_book(session: Session, book_id: int, **changes: Any) -> Book | None:
     book = get_book(session, book_id)
     if book is None:
         return None
 
-    if title is not None:
-        book.title = title.strip()
-    if description is not None:
-        book.description = description
-    if price is not None:
-        book.price = Decimal(str(price))
-    if url is not None:
-        book.url = url
-    if category_id is not None:
-        book.category_id = category_id
+    allowed_fields = {"title", "description", "price", "url", "category_id"}
+    unknown_fields = set(changes) - allowed_fields
+    if unknown_fields:
+        raise ValueError("Неизвестные поля книги: " + ", ".join(sorted(unknown_fields)))
+
+    for field, value in changes.items():
+        if field == "title" and value is not None:
+            value = value.strip()
+        elif field == "price" and value is not None:
+            value = Decimal(str(value))
+        setattr(book, field, value)
 
     session.commit()
     session.refresh(book)

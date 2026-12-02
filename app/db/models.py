@@ -13,6 +13,7 @@ class Category(Base):
     books: Mapped[list["Book"]] = relationship(
         back_populates="category",
         cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:
